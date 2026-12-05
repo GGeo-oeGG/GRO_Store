@@ -24,6 +24,13 @@ class CustomUserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id"]
 
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("password"):
+            raise serializers.ValidationError(
+                {"password": "Пароль обязателен при регистрации."}
+            )
+        return attrs
+
     def create(self, validated_data):
         password = validated_data.pop("password", None)
         user = CustomUser(**validated_data)

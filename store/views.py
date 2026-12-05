@@ -1,40 +1,29 @@
-from django.db.models import F, FloatField, Prefetch, Sum
+from decimal import Decimal
+
+from django.db.models import DecimalField, F, Prefetch, Sum
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status
 from rest_framework.generics import (
     CreateAPIView,
     DestroyAPIView,
+    GenericAPIView,
     ListAPIView,
     RetrieveAPIView,
     UpdateAPIView,
-    GenericAPIView)
+)
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.pagination import PageNumberPagination
 
-from store.mixins import (
-    cart_tags_mixin,
-    category_tags_mixin,
-    product_tags_mixin,
-    sub_category_tags_mixin)
-
-from store.models import (
-    Cart,
-    CartProduct,
-    Category,
-    Product,
-    ProductImages,
-    SubCategory)
-from store.serializers import (
-    CartProductSerializer,
-    CategorySerializer,
-    ProductSerializer,
-    SubCategorySerializer)
+from store.mixins import cart_tags_mixin, category_tags_mixin, product_tags_mixin, sub_category_tags_mixin
+from store.models import Cart, CartProduct, Category, Product, ProductImages, SubCategory
+from store.permissions import IsAdminOrReadOnly
+from store.serializers import CartProductSerializer, CategorySerializer, ProductSerializer, SubCategorySerializer
 
 
 class StorePagination(PageNumberPagination):
-    """ Настройки пагинации. """
+    """Настройки пагинации."""
 
     page_size = 100
 
@@ -58,6 +47,7 @@ class BaseDetailView(RetrieveAPIView):
 class CreateProduct(CreateAPIView):
     """Создание продукта."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = ProductSerializer
     queryset = Product.objects.all()
 
@@ -66,6 +56,7 @@ class CreateProduct(CreateAPIView):
 class UpdateProduct(UpdateAPIView):
     """Редактирование продукта."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = ProductSerializer
     queryset = Product.objects.all()
 
@@ -95,6 +86,7 @@ class ListProduct(BaseListView):
 class DeleteProduct(DestroyAPIView):
     """Удаление продукта."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = ProductSerializer
     queryset = Product.objects.all()
 
@@ -106,6 +98,7 @@ class DeleteProduct(DestroyAPIView):
 class CreateCategory(CreateAPIView):
     """Создание категории."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = CategorySerializer
     queryset = Category.objects.all()
 
@@ -114,6 +107,7 @@ class CreateCategory(CreateAPIView):
 class UpdateCategory(UpdateAPIView):
     """Редактирование категории."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = CategorySerializer
     queryset = Category.objects.all()
 
@@ -146,6 +140,7 @@ class ListCategory(BaseListView):
 class DeleteCategory(DestroyAPIView):
     """Удаление категории."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = CategorySerializer
     queryset = Category.objects.all()
 
@@ -157,6 +152,7 @@ class DeleteCategory(DestroyAPIView):
 class CreateSubCategory(CreateAPIView):
     """Создание под_категории."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = SubCategorySerializer
     queryset = SubCategory.objects.all()
 
@@ -165,6 +161,7 @@ class CreateSubCategory(CreateAPIView):
 class UpdateSubCategory(UpdateAPIView):
     """Редактирование под_категории."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = SubCategorySerializer
     queryset = SubCategory.objects.all()
 
@@ -189,6 +186,7 @@ class ListSubCategory(BaseListView):
 class DeleteSubCategory(DestroyAPIView):
     """Удаление под_категории."""
 
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = SubCategorySerializer
     queryset = SubCategory.objects.all()
 
@@ -217,11 +215,15 @@ class AddToCart(GenericAPIView):
 
         cart, _ = Cart.objects.get_or_create(owner=self.request.user)
         cart_item, created = CartProduct.objects.get_or_create(
-            cart=cart, product=product
+            cart=cart,
+            product=product,
+            defaults={'quantity': quantity},
         )
         if not created:
-            cart_item.quantity += quantity
-            cart_item.save()
+            CartProduct.objects.filter(pk=cart_item.pk).update(
+                quantity=F('quantity') + quantity
+            )
+            cart_item.refresh_from_db()
 
         return Response(
             CartProductSerializer(cart_item).data, status=status.HTTP_201_CREATED
@@ -280,8 +282,12 @@ class InfoCart(APIView):
 
         total_items = items.aggregate(total=Sum('quantity'))['total'] or 0
 
-        total_price = items.aggregate(total=Sum(F('product__price') * F('quantity'), output_field=FloatField())
-                                      )['total'] or 0.0
+        total_price = items.aggregate(
+            total=Sum(
+                F('product__price') * F('quantity'),
+                output_field=DecimalField(max_digits=14, decimal_places=2),
+            )
+        )['total'] or Decimal('0.00')
 
         return Response({
             'items': serializer.data,

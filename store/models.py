@@ -1,6 +1,6 @@
 from config.settings import AUTH_USER_MODEL
 from django.db import models
-from django.db.models import CASCADE, PROTECT, SET_NULL
+from django.db.models import CASCADE, SET_NULL
 from imagekit.models import ImageSpecField
 from imagekit.processors import ResizeToFill
 
@@ -30,6 +30,7 @@ class Category(AutoSlugMixin, models.Model):
         verbose_name = "Категория"
         verbose_name_plural = "Категории"
         db_table = "category"
+        ordering = ["id"]
 
 
 class SubCategory(AutoSlugMixin, models.Model):
@@ -61,6 +62,7 @@ class SubCategory(AutoSlugMixin, models.Model):
         verbose_name = "Подкатегория"
         verbose_name_plural = "Подкатегории"
         db_table = "sub_category"
+        ordering = ["id"]
 
 
 class Product(AutoSlugMixin, models.Model):
@@ -95,6 +97,7 @@ class Product(AutoSlugMixin, models.Model):
         verbose_name = "Продукт"
         verbose_name_plural = "Продукты"
         db_table = "product"
+        ordering = ["id"]
 
 
 class ProductImages(models.Model):
@@ -133,7 +136,11 @@ class ProductImages(models.Model):
 class Cart(models.Model):
     """Корзина."""
 
-    owner = models.ForeignKey(AUTH_USER_MODEL, on_delete=PROTECT, related_name="carts")
+    owner = models.OneToOneField(
+        AUTH_USER_MODEL,
+        on_delete=CASCADE,
+        related_name="cart",
+    )
 
     def __str__(self):
         """Вывод удобного текста."""
@@ -147,8 +154,8 @@ class Cart(models.Model):
 class CartProduct(models.Model):
     """Промежуточная модель корзина-товар."""
 
-    cart = models.ForeignKey("Cart", on_delete=SET_NULL, null=True, related_name="items")
-    product = models.ForeignKey("Product", on_delete=SET_NULL, null=True)
+    cart = models.ForeignKey("Cart", on_delete=CASCADE, related_name="items")
+    product = models.ForeignKey("Product", on_delete=CASCADE)
     quantity = models.PositiveSmallIntegerField(default=1)
 
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="создан")
